@@ -23500,6 +23500,8 @@ impl SessionManager {
     let pending_for_popup_dl = Arc::clone(&pending_downloads);
 
     let proto_capture_active = self.protocol_capture.load(Ordering::SeqCst);
+    #[cfg(windows)]
+    let webview_label_for_popup = webview_label.clone();
     #[allow(unused_mut)]
     let mut builder = tauri::webview::WebviewBuilder::new(
       webview_label,
@@ -23654,6 +23656,24 @@ impl SessionManager {
           }
         }
         NavigationDecision::AllowBlank | NavigationDecision::AllowHttps => {}
+      }
+
+      #[cfg(windows)]
+      if matches!(decision, NavigationDecision::AllowHttps)
+        && !Self::is_probable_download_url(&url)
+      {
+        // Avoid Windows WebView2 STA deadlock from synchronously building a nested
+        // WebviewWindow inside on_new_window; navigate the isolated account WebView
+        // asynchronously so cookies, proxy, and timezone stay intact.
+        let app_nav = app_for_popup.clone();
+        let parent_label = webview_label_for_popup.clone();
+        let target_url = url.clone();
+        tauri::async_runtime::spawn(async move {
+          if let Some(wv) = app_nav.get_webview(&parent_label) {
+            let _ = wv.navigate(target_url);
+          }
+        });
+        return tauri::webview::NewWindowResponse::Deny;
       }
 
       let popup_idx = popup_counter.fetch_add(1, Ordering::SeqCst);

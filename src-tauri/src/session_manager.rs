@@ -23501,7 +23501,7 @@ impl SessionManager {
 
     let proto_capture_active = self.protocol_capture.load(Ordering::SeqCst);
     #[cfg(windows)]
-    let webview_label_for_popup = webview_label.clone();
+    let webview_label_for_popup = webview_label.to_string();
     #[allow(unused_mut)]
     let mut builder = tauri::webview::WebviewBuilder::new(
       webview_label,
